@@ -83,6 +83,29 @@ namespace YAPA.WPF.SettingsMananger
 
             Loaded += Settings_Loaded;
             IsVisibleChanged += SettingsWindow_IsVisibleChanged;
+            Closing += SettingsWindow_Closing;
+        }
+
+        private bool _closeForGood;
+
+        //Alt+F4 or "Close window" on the taskbar behaves like the Close button: ask, then hide.
+        //The window is shown again next time, and a closed WPF window can't be (crash reports from 2.0.192)
+        private void SettingsWindow_Closing(object sender, System.ComponentModel.CancelEventArgs e)
+        {
+            if (_closeForGood)
+            {
+                return;
+            }
+            e.Cancel = true;
+            //After the close is over, so the question and Hide don't run inside it
+            Dispatcher.BeginInvoke(new System.Action(() => CancelCommand.Execute(null)));
+        }
+
+        //When YAPA itself closes
+        public void CloseForGood()
+        {
+            _closeForGood = true;
+            Close();
         }
 
         private void SettingsWindow_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)

@@ -102,7 +102,8 @@ namespace YAPA.WPF
 
             builder.RegisterType(typeof(PomodoroProfileSettings));
 
-            builder.RegisterType(typeof(SettingsWindow)).As<SettingsWindow>().InstancePerDependency();
+            //One settings window, hidden rather than closed, so YAPA closes the one that was shown
+            builder.RegisterType(typeof(SettingsWindow)).As<SettingsWindow>().SingleInstance();
 
             builder.RegisterType(typeof(FontService)).As<IFontService>();
 
