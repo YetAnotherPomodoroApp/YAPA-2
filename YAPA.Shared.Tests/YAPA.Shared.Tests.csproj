@@ -10,6 +10,13 @@
     <PackageReference Include="MSTest.TestAdapter" Version="3.6.4" />
     <PackageReference Include="MSTest.TestFramework" Version="3.6.4" />
     <PackageReference Include="NSubstitute" Version="5.3.0" />
+    <!-- For the crash report scrubber below; the same version as YAPA.csproj -->
+    <PackageReference Include="Sentry" Version="7.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The WPF app itself only builds on Windows; this one file of it has no WPF in it -->
+    <Compile Include="..\YAPA\WPF\CrashReportScrubber.cs" Link="CrashReporting\CrashReportScrubber.cs" />
   </ItemGroup>
 
   <ItemGroup>

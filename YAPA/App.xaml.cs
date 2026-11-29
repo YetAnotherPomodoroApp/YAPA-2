@@ -113,13 +113,16 @@ namespace YAPA
 
         private static void MainWindowOnClosing(object sender, CancelEventArgs cancelEventArgs)
         {
-            try
+            //Not when "Do you really want to close" was answered No: the settings must still open after that
+            if (!cancelEventArgs.Cancel)
             {
-                var settingsWindow = Container.Resolve<SettingsWindow>();
-                settingsWindow.Close();
-            }
-            catch
-            {
+                try
+                {
+                    Container.Resolve<SettingsWindow>().CloseForGood();
+                }
+                catch
+                {
+                }
             }
 
             SaveSnapshot();

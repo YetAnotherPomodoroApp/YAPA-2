@@ -28,7 +28,9 @@ namespace YAPA.WPF
     /// <summary>
     /// Crash reports for a Sentry-compatible server (a self-hosted Bugsink). A report has the error, its
     /// stack trace, the YAPA, Windows and .NET versions and the last log lines before it; never the
-    /// computer name, the Windows user name, settings or history.
+    /// computer name, settings or history. The Windows user name is taken out of every path in it
+    /// (C:\Users\&lt;user&gt;\...), see CrashReportScrubber; before 2.0.193 the paths of the loaded files
+    /// (debug_meta) still had it.
     ///
     /// Nothing leaves without the user's say: a report is saved to Documents\YAPA2\crash-reports\pending.
     /// With "Ask" (the default) the next start shows what it contains and the user sends it or not
@@ -89,8 +91,8 @@ namespace YAPA.WPF
                 o.ServerName = string.Empty;
                 o.AttachStacktrace = true;
                 o.MaxBreadcrumbs = 50;
-                o.SetBeforeSend((report, hint) => Mode == CrashReportMode.Never ? null : Scrub(report));
-                o.SetBeforeBreadcrumb((breadcrumb, hint) => Scrub(breadcrumb));
+                o.SetBeforeSend((report, hint) => Mode == CrashReportMode.Never ? null : CrashReportScrubber.Current.Scrub(report));
+                o.SetBeforeBreadcrumb((breadcrumb, hint) => CrashReportScrubber.Current.Scrub(breadcrumb));
             });
 
             //The log lines before an error become its breadcrumbs; the log itself sends nothing
@@ -210,36 +212,6 @@ namespace YAPA.WPF
             }
         }
 
-        private static readonly string UserName = Environment.UserName;
-
-        private static string ScrubText(string text)
-        {
-            if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(UserName))
-            {
-                return text;
-            }
-            return text.Replace($"\\{UserName}\\", "\\<user>\\").Replace($"/{UserName}/", "/<user>/").Replace(UserName, "<user>");
-        }
-
-        private static SentryEvent Scrub(SentryEvent report)
-        {
-            report.ServerName = null;
-            if (report.Message?.Formatted != null)
-            {
-                report.Message.Formatted = ScrubText(report.Message.Formatted);
-            }
-            foreach (var exception in report.SentryExceptions ?? Enumerable.Empty<Sentry.Protocol.SentryException>())
-            {
-                exception.Value = ScrubText(exception.Value);
-            }
-            return report;
-        }
-
-        private static Breadcrumb Scrub(Breadcrumb breadcrumb)
-        {
-            return new Breadcrumb(ScrubText(breadcrumb.Message), breadcrumb.Type, breadcrumb.Data, breadcrumb.Category, breadcrumb.Level);
-        }
-
         /// <summary>Saves each report instead of sending it; sends right away only with "Always".</summary>
         private sealed class ConsentTransport : ITransport
         {
@@ -291,9 +263,11 @@ namespace YAPA.WPF
             {
                 Directory.CreateDirectory(_folder);
                 var file = Path.Combine(_folder, $"{envelope.TryGetEventId()}.envelope");
-                using (var stream = File.Create(file))
+                using (var memory = new MemoryStream())
                 {
-                    envelope.Serialize(stream, null);
+                    envelope.Serialize(memory, null);
+                    //Every string in it, not only the fields Scrub(SentryEvent) knows
+                    File.WriteAllBytes(file, CrashReportScrubber.Current.ScrubEnvelope(memory.ToArray()));
                 }
                 return file;
             }
@@ -348,7 +322,8 @@ namespace YAPA.WPF
             {
                 var request = new HttpRequestMessage(HttpMethod.Post, _endpoint)
                 {
-                    Content = new ByteArrayContent(File.ReadAllBytes(file))
+                    //Again here: a report saved by an older YAPA (before 2.0.193) still has the user name
+                    Content = new ByteArrayContent(CrashReportScrubber.Current.ScrubEnvelope(File.ReadAllBytes(file)))
                 };
                 request.Content.Headers.TryAddWithoutValidation("Content-Type", "application/x-sentry-envelope");
                 request.Headers.TryAddWithoutValidation("X-Sentry-Auth", _auth);
@@ -385,7 +360,8 @@ namespace YAPA.WPF
         public static CrashReportSummary Read(string file)
         {
             var summary = new CrashReportSummary { File = file };
-            var lines = File.ReadAllLines(file, Encoding.UTF8);
+            //Shown as it will be sent: cleaned, also when an older YAPA saved it
+            var lines = CrashReportScrubber.Current.ScrubEnvelope(File.ReadAllText(file, Encoding.UTF8)).Split('\n');
             //An envelope: a header line, then for each item a header line and its payload
             for (var i = 1; i + 1 < lines.Length; i += 2)
             {
