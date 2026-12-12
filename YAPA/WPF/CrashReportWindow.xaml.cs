@@ -13,6 +13,9 @@ namespace YAPA.WPF
     /// </summary>
     public partial class CrashReportWindow
     {
+        private static CrashReportWindow _open;
+        private bool _closedByExit;
+
         public bool Send { get; private set; }
 
         public CrashReportWindow(CrashReportSummary summary, int earlierReports)
@@ -102,7 +105,21 @@ namespace YAPA.WPF
                 window.Owner = owner;
                 window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
             }
-            window.ShowDialog();
+            _open = window;
+            try
+            {
+                window.ShowDialog();
+            }
+            finally
+            {
+                _open = null;
+            }
+
+            if (window._closedByExit)
+            {
+                LogManager.GetLogger("YAPA2").Info("Crash report: not answered before YAPA closed, asked again at the next start");
+                return;
+            }
 
             if (window.Send)
             {
@@ -130,6 +147,17 @@ namespace YAPA.WPF
             }
 
             LogManager.GetLogger("YAPA2").Info($"Crash report: {(window.Send ? "sent" : "not sent")}{(window.RememberChoice.IsChecked == true ? ", choice remembered" : "")}");
+        }
+
+        public static void CloseIfOpen()
+        {
+            var window = _open;
+            if (window == null)
+            {
+                return;
+            }
+            window._closedByExit = true;
+            window.Close();
         }
     }
 }

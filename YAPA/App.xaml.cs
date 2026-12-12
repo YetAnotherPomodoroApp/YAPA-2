@@ -123,6 +123,14 @@ namespace YAPA
                 catch
                 {
                 }
+
+                try
+                {
+                    CrashReportWindow.CloseIfOpen();
+                }
+                catch
+                {
+                }
             }
 
             SaveSnapshot();
