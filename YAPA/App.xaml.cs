@@ -147,12 +147,13 @@ namespace YAPA
             Current.Dispatcher.BeginInvoke(new Action(() => AskAboutCrashReports(window)), DispatcherPriority.ApplicationIdle);
 
             var settings = Container.Resolve<PomodoroEngineSettings>();
-            if (!string.IsNullOrEmpty(settings.ReleaseNotes))
+            var releaseNotes = settings.ReleaseNotes;
+            if (!string.IsNullOrEmpty(releaseNotes))
             {
-                var parent = (Window)sender;
-                var releaseNoteWindow = new ReleaseNotesWindow(settings.ReleaseNotes) { Owner = parent };
-                releaseNoteWindow.ShowDialog();
                 settings.ReleaseNotes = null;
+                var parent = (Window)sender;
+                var releaseNoteWindow = new ReleaseNotesWindow(releaseNotes) { Owner = parent };
+                releaseNoteWindow.Show();
             }
         }
 

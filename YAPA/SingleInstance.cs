@@ -403,18 +403,40 @@ namespace YAPA
 
             string remotingServiceUrl = IpcProtocol + channelName + "/" + RemoteServiceName;
 
-            // Obtain a reference to the remoting service exposed by the server i.e the first instance of the application
-            IPCRemoteService firstInstanceRemoteServiceReference = (IPCRemoteService)RemotingServices.Connect(typeof(IPCRemoteService), remotingServiceUrl);
-
-            // Check that the remote service exists, in some cases the first instance may not yet have created one, in which case
-            // the second instance should just exit
-            if (firstInstanceRemoteServiceReference != null)
+            // The first instance can be busy for a moment ("All pipe instances are busy" when several starts
+            // arrive together) or still be starting or closing, so try for a few seconds. If it never answers,
+            // exit without crashing: there is nothing this copy can do about the one that runs.
+            for (int attempt = 1; ; attempt++)
             {
-                // Invoke a method of the remote service exposed by the first instance passing on the command line
-                // arguments and causing the first instance to activate itself
-                firstInstanceRemoteServiceReference.InvokeFirstInstance(args);
+                try
+                {
+                    // Obtain a reference to the remoting service exposed by the server i.e the first instance of the application
+                    IPCRemoteService firstInstanceRemoteServiceReference = (IPCRemoteService)RemotingServices.Connect(typeof(IPCRemoteService), remotingServiceUrl);
+
+                    // Check that the remote service exists, in some cases the first instance may not yet have created one, in which case
+                    // the second instance should just exit
+                    if (firstInstanceRemoteServiceReference != null)
+                    {
+                        // Invoke a method of the remote service exposed by the first instance passing on the command line
+                        // arguments and causing the first instance to activate itself
+                        firstInstanceRemoteServiceReference.InvokeFirstInstance(args);
+                    }
+                    return;
+                }
+                catch (RemotingException ex)
+                {
+                    if (attempt >= SignalAttempts)
+                    {
+                        NLog.LogManager.GetLogger("YAPA2").Warn(ex, $"YAPA is already running but did not answer after {attempt} tries; this copy exits");
+                        return;
+                    }
+                    Thread.Sleep(SignalRetryDelayMs);
+                }
             }
         }
+
+        private const int SignalAttempts = 10;
+        private const int SignalRetryDelayMs = 300;
 
         /// <summary>
         /// Callback for activating first instance of the application.
