@@ -403,16 +403,24 @@ namespace YAPA
 
             string remotingServiceUrl = IpcProtocol + channelName + "/" + RemoteServiceName;
 
-            // Obtain a reference to the remoting service exposed by the server i.e the first instance of the application
-            IPCRemoteService firstInstanceRemoteServiceReference = (IPCRemoteService)RemotingServices.Connect(typeof(IPCRemoteService), remotingServiceUrl);
-
-            // Check that the remote service exists, in some cases the first instance may not yet have created one, in which case
-            // the second instance should just exit
-            if (firstInstanceRemoteServiceReference != null)
+            var waiting = System.Diagnostics.Stopwatch.StartNew();
+            while (true)
             {
-                // Invoke a method of the remote service exposed by the first instance passing on the command line
-                // arguments and causing the first instance to activate itself
-                firstInstanceRemoteServiceReference.InvokeFirstInstance(args);
+                try
+                {
+                    var firstInstance = (IPCRemoteService)RemotingServices.Connect(typeof(IPCRemoteService), remotingServiceUrl);
+                    firstInstance?.InvokeFirstInstance(args);
+                    return;
+                }
+                catch (RemotingException ex)
+                {
+                    if (waiting.Elapsed > TimeSpan.FromSeconds(3))
+                    {
+                        NLog.LogManager.GetLogger("YAPA2").Warn(ex, $"YAPA is already running but did not answer for {waiting.Elapsed.TotalSeconds:0.0} s");
+                        return;
+                    }
+                    Thread.Sleep(300);
+                }
             }
         }
 
